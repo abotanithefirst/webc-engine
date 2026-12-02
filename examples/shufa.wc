@@ -1,0 +1,26 @@
+// Shufa is opt-in. Ordinary HTML, DOM and WebC continue to work without it.
+int main(){
+ page_title("Shufa | WebC 0.4");
+ html_set(`<h1>Shufa graphics engine</h1><p>Software-rendered RGBA pixels, presented on a canvas.</p><canvas id="screen" aria-label="Animated landscape"></canvas><p id="status"></p>`);
+ if(!shufa_available()){ui_text(dom_query("#status"),"WebAssembly is unavailable; the rest of the page still works.");return 0;}
+ int surface=shufa_create(dom_query("#screen"),640,360);
+ int sky=shufa_rgba(28,42,70,255);
+ int t=0;
+ while(t<600){
+  shufa_clear(surface,sky);
+  shufa_circle(surface,500,75,40,0xffdc83ff);
+  shufa_triangle(surface,0,280,220,62,440,280,0x667e99ff);
+  shufa_triangle(surface,200,280,445,110,640,280,0x415c78ff);
+  shufa_rect(surface,0,270,640,90,0x243d43ff);
+  int x=(t*3)%640;
+  shufa_rect(surface,x-45,250,90,32,0xc95b4dff);
+  shufa_rect(surface,x-25,232,50,20,0xf4d5a0ff);
+  shufa_circle(surface,x-24,282,12,0x151e2bff);
+  shufa_circle(surface,x+24,282,12,0x151e2bff);
+  shufa_line(surface,0,315,639,315,0x8eafa0ff);
+  shufa_present(surface);
+  t++;
+  sleep(16);
+ }
+ shufa_destroy(surface);return 0;
+}

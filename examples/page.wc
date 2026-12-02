@@ -1,0 +1,25 @@
+int main() {
+    page_title("WebC page demo");
+    html_set(`
+        <main id="app">
+          <h1>A page built by WebC</h1>
+          <p id="message">No JavaScript application required.</p>
+          <label>Your name <input id="name" value="WebC"></label>
+          <button id="hello">Say hello</button>
+          <p id="result" aria-live="polite"></p>
+        </main>`);
+    int main = dom_query("#app");
+    dom_style(main, "font-family", "system-ui, sans-serif");
+    dom_style(main, "max-width", "40rem");
+    dom_style(main, "margin", "3rem auto");
+    int button = dom_query("#hello");
+    int field = dom_query("#name");
+    int result = dom_query("#result");
+    dom_event(button, "click", "hello");
+    while (true) {
+        if (recv() == "hello") {
+            ui_text(result, "Hello, " + ui_value(field) + "!");
+        }
+    }
+    return 0;
+}

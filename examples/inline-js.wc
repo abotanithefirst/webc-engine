@@ -1,0 +1,8 @@
+int main() {
+    html_set(`<h1>WebC + JavaScript</h1><p id="result"></p>`);
+    js_exec(`document.body.style.fontFamily = 'system-ui';
+             document.body.style.margin = '3rem';`);
+    int answer = js_int(`Math.sqrt(1764)`);
+    ui_text(dom_query("#result"), "JavaScript returned " + str(answer));
+    return 0;
+}

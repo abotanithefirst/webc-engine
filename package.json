@@ -1,0 +1,42 @@
+{
+  "name": "webc-engine",
+  "version": "0.4.1",
+  "description": "WebC is a C-like programming language and WebAssembly-accelerated runtime for web applications, featuring the optional Shufa graphics engine.",
+  "keywords": [
+    "webc",
+    "webc-engine",
+    "programming-language",
+    "webassembly",
+    "wasm",
+    "compiler",
+    "virtual-machine",
+    "c-like",
+    "shufa",
+    "software-rasterizer",
+    "canvas",
+    "bytecode",
+    "interpreter",
+    "graphics-engine",
+    "web-development"
+  ],
+  "private": false,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "node src/webcc.js examples/demo.wc -o web/demo.wcb && node src/webcc.js examples/x86/x86.wc -o web/x86.wcb && node src/webcc.js examples/page.wc -o web/page.wcb && node src/webcc.js examples/inline-js.wc -o web/inline-js.wcb && node src/webcc.js examples/shufa.wc -o web/shufa.wcb",
+    "start": "node src/server.js",
+    "x86": "node src/x86run.js",
+    "bench": "node tools/benchmark.mjs",
+    "memory": "node --expose-gc tools/memory.mjs",
+    "build:native": "node tools/build-native.mjs"
+  },
+  "bin": {
+    "webcc": "src/webcc.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,143 @@
+// WebC real-mode x86 interpreter. All guest instruction semantics live here.
+// The first 1 MiB of c is guest RAM. The private tail holds CPU state.
+const int AX = 0x100000;
+const int CX = 0x100002;
+const int DX = 0x100004;
+const int BX = 0x100006;
+const int SP = 0x100008;
+const int BP = 0x10000a;
+const int SI = 0x10000c;
+const int DI = 0x10000e;
+const int ES = 0x100010;
+const int CS = 0x100012;
+const int SS = 0x100014;
+const int DS = 0x100016;
+const int IP = 0x100018;
+const int FL = 0x10001a;
+const int SEG = 0x10001c;
+const int EA = 0x10001e;
+const int EA_SEG = 0x100020;
+const int EA_REG = 0x100022;
+const int LAST_IP = 0x100024;
+const int LAST_OP = 0x100026;
+const int CF = 1;
+const int PF = 4;
+const int AF = 16;
+const int ZF = 64;
+const int SF = 128;
+const int IF = 512;
+const int DF = 1024;
+const int OF = 2048;
+
+int r(int c,int pos) { return buf_get16(c,pos); }
+void w(int c,int pos,int v) { buf_put16(c,pos,v); }
+int phys(int seg,int off) { return ((seg<<4)+(off&65535))&0xfffff; }
+int m8(int c,int seg,int off) { return buf_get8(c,phys(seg,off)); }
+void s8(int c,int seg,int off,int v) { buf_put8(c,phys(seg,off),v); }
+int m16(int c,int seg,int off) { return m8(c,seg,off)|(m8(c,seg,off+1)<<8); }
+void s16(int c,int seg,int off,int v) { s8(c,seg,off,v); s8(c,seg,off+1,v>>8); }
+int f8(int c) { int p=r(c,IP); int v=m8(c,r(c,CS),p); w(c,IP,p+1); return v; }
+int f16(int c) { int l=f8(c); return l|(f8(c)<<8); }
+int sx8(int v) { if(v>=128)return v-256; return v; }
+int g(int c,int n,int width) { if(width==1)return r(c,AX+n*2); int v=r(c,AX+(n&3)*2); if(n>=4)return v>>8; return v&255; }
+void put(int c,int n,int width,int v) { if(width==1){w(c,AX+n*2,v);return;} int p=AX+(n&3)*2; int old=r(c,p); if(n>=4)w(c,p,(old&255)|((v&255)<<8)); else w(c,p,(old&0xff00)|(v&255)); }
+bool flag(int c,int bit) { return (r(c,FL)&bit)!=0; }
+void setf(int c,int bit,bool v) { int f=r(c,FL); if(v)f=f|bit; else f=f&~bit; w(c,FL,f|2); }
+int mask(int width) { if(width==1)return 65535; return 255; }
+void szp(int c,int v,int width) { v=v&mask(width); setf(c,ZF,v==0); setf(c,SF,(v&((mask(width)+1)>>1))!=0); int p=v&255; p=p^(p>>4); p=p^(p>>2); p=p^(p>>1); setf(c,PF,(p&1)==0); }
+// ALU suboperation order matches the 8086 group-1 encoding.
+int alu(int c,int op,int a,int b,int width) { int m=mask(width); int sign=(m+1)>>1; int v=0; int carry=0; if((op==2||op==3)&&flag(c,CF))carry=1;
+ if(op==0||op==2){v=a+b+carry;setf(c,CF,v>m);setf(c,OF,((~(a^b)&(a^v))&sign)!=0);setf(c,AF,((a^b^v)&16)!=0);}
+ else if(op==3||op==5||op==7){v=a-b-carry;setf(c,CF,v<0);setf(c,OF,(((a^b)&(a^v))&sign)!=0);setf(c,AF,((a^b^v)&16)!=0);}
+ else {if(op==1)v=a|b; if(op==4)v=a&b; if(op==6)v=a^b;setf(c,CF,false);setf(c,OF,false);setf(c,AF,false);}
+ szp(c,v,width);return v&m; }
+void push(int c,int v) { int sp=(r(c,SP)-2)&65535;w(c,SP,sp);s16(c,r(c,SS),sp,v); }
+int pop(int c) { int sp=r(c,SP);int v=m16(c,r(c,SS),sp);w(c,SP,sp+2);return v; }
+int segment(int c,int fallback) { int seg=r(c,SEG); if(seg==65535)return r(c,fallback);return r(c,AX+seg); }
+// ModR/M addressing: save either the register index or effective segment:offset.
+void decode_rm(int c,int modrm) { int mod=modrm>>6;int rm=modrm&7;w(c,EA_REG,65535);if(mod==3){w(c,EA_REG,rm);return;}int off=0;int seg=DS;
+ if(mod==0&&rm==6)off=f16(c);else {
+ if(rm==0)off=r(c,BX)+r(c,SI);if(rm==1)off=r(c,BX)+r(c,DI);
+ if(rm==2){off=r(c,BP)+r(c,SI);seg=SS;}if(rm==3){off=r(c,BP)+r(c,DI);seg=SS;}
+ if(rm==4)off=r(c,SI);if(rm==5)off=r(c,DI);if(rm==6){off=r(c,BP);seg=SS;}if(rm==7)off=r(c,BX);
+ if(mod==1)off+=sx8(f8(c));if(mod==2)off+=f16(c);}
+ w(c,EA,off);w(c,EA_SEG,segment(c,seg)); }
+int read_rm(int c,int width) { int reg=r(c,EA_REG);if(reg!=65535)return g(c,reg,width);if(width==1)return m16(c,r(c,EA_SEG),r(c,EA));return m8(c,r(c,EA_SEG),r(c,EA)); }
+void write_rm(int c,int width,int v) { int reg=r(c,EA_REG);if(reg!=65535){put(c,reg,width,v);return;}if(width==1)s16(c,r(c,EA_SEG),r(c,EA),v);else s8(c,r(c,EA_SEG),r(c,EA),v); }
+bool jcc(int c,int n) { bool v=false;int kind=n>>1;if(kind==0)v=flag(c,OF);if(kind==1)v=flag(c,CF);if(kind==2)v=flag(c,ZF);if(kind==3)v=flag(c,CF)||flag(c,ZF);if(kind==4)v=flag(c,SF);if(kind==5)v=flag(c,PF);if(kind==6)v=flag(c,SF)!=flag(c,OF);if(kind==7)v=flag(c,ZF)||(flag(c,SF)!=flag(c,OF));if((n&1)!=0)return !v;return v; }
+void branch(int c,int rel) { w(c,IP,r(c,IP)+rel); }
+int sectors_per_track(int bytes) { if(bytes==737280)return 9; if(bytes==1228800)return 15; if(bytes==368640)return 9;return 18; }
+// Synthetic BIOS services. No host filesystem or arbitrary hardware access.
+// step returns 0 normal, 1 halt, -1 unsupported opcode, -2 unsupported BIOS,
+// 0x100 + character for console output, 2 for screen clear.
+int bios(int c,int n) { int ah=g(c,4,0);int al=g(c,0,0);
+ if(n==0x10){if(ah==0x0e)return 256+al;if(ah==0&&al==3)return 2;return -2;}
+ if(n==0x13){if(ah==0){put(c,4,0,0);setf(c,CF,false);return 0;}
+ int size=asset_size("disk");int spt=sectors_per_track(size);
+ if(ah==8){int cylinders=size/(spt*2*512);if(cylinders<1)cylinders=1;int cyl=cylinders-1;w(c,CX,((cyl&255)<<8)|((cyl>>2)&192)|spt);put(c,6,0,1);put(c,2,0,1);put(c,4,0,0);setf(c,CF,false);return 0;}
+ if(ah==2){int cl=g(c,1,0);int cyl=g(c,5,0)|((cl&192)<<2);int sec=cl&63;int head=g(c,6,0);int start=((cyl*2+head)*spt+sec-1)*512;int bytes=al*512;
+ if(g(c,2,0)!=0||al==0||sec==0||sec>spt||head>1||start<0||start+bytes>size||r(c,BX)+bytes>65536){put(c,4,0,4);put(c,0,0,0);setf(c,CF,true);return 0;}
+ int base=phys(r(c,ES),r(c,BX));int first=bytes;if(base+first>0x100000)first=0x100000-base;asset_copy("disk",start,c,base,first);if(first<bytes)asset_copy("disk",start+first,c,0,bytes-first);put(c,4,0,0);setf(c,CF,false);return 0;}
+ return -2;}
+ if(n==0x12){w(c,AX,640);return 0;}if(n==0x20)return 1;
+ return -2; }
+
+int step(int c) { w(c,LAST_IP,r(c,IP));w(c,SEG,65535);int op=f8(c);int repeat=0;int prefixes=0;
+ while(op==0x26||op==0x2e||op==0x36||op==0x3e||op==0xf2||op==0xf3){prefixes++;if(prefixes>=15){w(c,LAST_OP,op);return -1;}if(op==0x26)w(c,SEG,ES-AX);if(op==0x2e)w(c,SEG,CS-AX);if(op==0x36)w(c,SEG,SS-AX);if(op==0x3e)w(c,SEG,DS-AX);if(op==0xf2||op==0xf3)repeat=op;op=f8(c);}
+ w(c,LAST_OP,op);
+ if(repeat!=0&&!(op>=0xa4&&op<=0xaf&&op!=0xa8&&op!=0xa9))return -1;
+ int width=op&1;int modrm=0;int reg=0;int a=0;int b=0;int v=0;int group=0;
+ // ADD/OR/ADC/SBB/AND/SUB/XOR/CMP, register/memory or accumulator immediate.
+ if(op<=0x3d&&(op&7)<=5){group=op>>3;if((op&7)<4){modrm=f8(c);reg=(modrm>>3)&7;decode_rm(c,modrm);if((op&2)==0){v=alu(c,group,read_rm(c,width),g(c,reg,width),width);if(group!=7)write_rm(c,width,v);}else{v=alu(c,group,g(c,reg,width),read_rm(c,width),width);if(group!=7)put(c,reg,width,v);}return 0;}if(width==1)b=f16(c);else b=f8(c);v=alu(c,group,g(c,0,width),b,width);if(group!=7)put(c,0,width,v);return 0;}
+ if(op>=0x40&&op<=0x4f){reg=op&7;bool cf=flag(c,CF);group=0;if(op>=0x48)group=5;put(c,reg,1,alu(c,group,g(c,reg,1),1,1));setf(c,CF,cf);return 0;}
+ if(op>=0x50&&op<=0x57){reg=op&7;v=g(c,reg,1);if(reg==4)v-=2;push(c,v);return 0;}
+ if(op>=0x58&&op<=0x5f){put(c,op&7,1,pop(c));return 0;}
+ if(op>=0x70&&op<=0x7f){v=sx8(f8(c));if(jcc(c,op&15))branch(c,v);return 0;}
+ if(op>=0x80&&op<=0x83){if(op==0x82)width=0;if(op==0x83)width=1;modrm=f8(c);group=(modrm>>3)&7;decode_rm(c,modrm);if(op==0x81)b=f16(c);else {b=f8(c);if(op==0x83)b=sx8(b)&65535;}v=alu(c,group,read_rm(c,width),b,width);if(group!=7)write_rm(c,width,v);return 0;}
+ if(op>=0x84&&op<=0x8b){modrm=f8(c);reg=(modrm>>3)&7;decode_rm(c,modrm);if(op<=0x85){alu(c,4,read_rm(c,width),g(c,reg,width),width);return 0;}if(op<=0x87){a=read_rm(c,width);write_rm(c,width,g(c,reg,width));put(c,reg,width,a);return 0;}if((op&2)==0)write_rm(c,width,g(c,reg,width));else put(c,reg,width,read_rm(c,width));return 0;}
+ if(op==0x8c||op==0x8e||op==0x8d||op==0x8f){modrm=f8(c);reg=(modrm>>3)&7;decode_rm(c,modrm);if(op==0x8d){if(r(c,EA_REG)!=65535)return -1;put(c,reg,1,r(c,EA));return 0;}if(op==0x8f){if(reg!=0)return -1;write_rm(c,1,pop(c));return 0;}if(reg>3)return -1;if(op==0x8c)write_rm(c,1,r(c,ES+reg*2));else {if(reg==1)return -1;w(c,ES+reg*2,read_rm(c,1));}return 0;}
+ if(op>=0x90&&op<=0x97){reg=op&7;v=r(c,AX);w(c,AX,g(c,reg,1));put(c,reg,1,v);return 0;}
+ if(op>=0xb0&&op<=0xbf){if(op<0xb8)put(c,op&7,0,f8(c));else put(c,op&7,1,f16(c));return 0;}
+ if(op==0x06||op==0x0e||op==0x16||op==0x1e){push(c,r(c,ES+((op>>3)&3)*2));return 0;}
+ if(op==0x07||op==0x17||op==0x1f){w(c,ES+((op>>3)&3)*2,pop(c));return 0;}
+ if(op==0x98){w(c,AX,sx8(g(c,0,0)));return 0;}if(op==0x99){v=0;if((r(c,AX)&32768)!=0)v=65535;w(c,DX,v);return 0;}
+ if(op==0x9c){push(c,r(c,FL));return 0;}if(op==0x9d){w(c,FL,pop(c)|2);return 0;}
+ if(op==0x9e){w(c,FL,(r(c,FL)&0xff00)|(g(c,4,0)&0xd5)|2);return 0;}if(op==0x9f){put(c,4,0,(r(c,FL)&0xd5)|2);return 0;}
+ if(op>=0xa0&&op<=0xa3){int off=f16(c);int seg=segment(c,DS);if(op==0xa0)put(c,0,0,m8(c,seg,off));if(op==0xa1)w(c,AX,m16(c,seg,off));if(op==0xa2)s8(c,seg,off,g(c,0,0));if(op==0xa3)s16(c,seg,off,r(c,AX));return 0;}
+ if(op==0xa8||op==0xa9){if(width==1)b=f16(c);else b=f8(c);alu(c,4,g(c,0,width),b,width);return 0;}
+ // One string iteration per step; REP rewinds IP until its termination condition.
+ if(op>=0xa4&&op<=0xaf){if(repeat!=0&&r(c,CX)==0)return 0;int delta=width+1;if(flag(c,DF))delta=-delta;int src=segment(c,DS);int si=r(c,SI);int di=r(c,DI);int es=r(c,ES);
+ if(op<=0xa7||op==0xac||op==0xad){if(width==1)a=m16(c,src,si);else a=m8(c,src,si);w(c,SI,si+delta);}
+ if(op==0xa4||op==0xa5){if(width==1)s16(c,es,di,a);else s8(c,es,di,a);}
+ if(op==0xa6||op==0xa7||op==0xae||op==0xaf){if(op>=0xae)a=g(c,0,width);if(width==1)b=m16(c,es,di);else b=m8(c,es,di);alu(c,7,a,b,width);}
+ if(op==0xaa||op==0xab){if(width==1)s16(c,es,di,r(c,AX));else s8(c,es,di,g(c,0,0));}
+ if(op==0xac||op==0xad)put(c,0,width,a);else w(c,DI,di+delta);
+ if(repeat!=0){w(c,CX,r(c,CX)-1);bool again=r(c,CX)!=0;if(op==0xa6||op==0xa7||op==0xae||op==0xaf)again=again&&(flag(c,ZF)==(repeat==0xf3));if(again)w(c,IP,r(c,LAST_IP));}return 0;}
+ if(op==0xc6||op==0xc7){modrm=f8(c);if(((modrm>>3)&7)!=0)return -1;decode_rm(c,modrm);if(width==1)v=f16(c);else v=f8(c);write_rm(c,width,v);return 0;}
+ if(op==0xc2||op==0xc3||op==0xca||op==0xcb){if((op&1)==0)v=f16(c);w(c,IP,pop(c));if(op>=0xca)w(c,CS,pop(c));w(c,SP,r(c,SP)+v);return 0;}
+ if(op==0xcd)return bios(c,f8(c));
+ if(op==0xd7){put(c,0,0,m8(c,segment(c,DS),r(c,BX)+g(c,0,0)));return 0;}
+ // 8086 rotate/shift group: count is 1 or full CL, not masked to five bits.
+ if(op>=0xd0&&op<=0xd3){modrm=f8(c);group=(modrm>>3)&7;decode_rm(c,modrm);if(group==6)return -1;int n=1;if(op>=0xd2)n=g(c,1,0);if(n==0)return 0;int m=mask(width);int top=(m+1)>>1;v=read_rm(c,width);int old=v;
+ for(int i=0;i<n;i++){bool carry=flag(c,CF);if(group==0||group==2||group==4){setf(c,CF,(v&top)!=0);v=(v<<1)&m;if((group==0&&flag(c,CF))||(group==2&&carry))v=v|1;}else{setf(c,CF,(v&1)!=0);int sign=v&top;v=v>>1;if((group==1&&flag(c,CF))||(group==3&&carry))v=v|top;if(group==7)v=v|sign;}}
+ if(group>=4)szp(c,v,width);if(n==1){if(group==0||group==2||group==4)setf(c,OF,((v&top)!=0)!=flag(c,CF));if(group==1||group==3)setf(c,OF,((v&top)!=0)!=((v&(top>>1))!=0));if(group==5)setf(c,OF,(old&top)!=0);if(group==7)setf(c,OF,false);}write_rm(c,width,v);return 0;}
+
+ if(op>=0xe0&&op<=0xe3){v=sx8(f8(c));if(op!=0xe3){w(c,CX,r(c,CX)-1);if(r(c,CX)!=0&&((op==0xe2)||(op==0xe1&&flag(c,ZF))||(op==0xe0&&!flag(c,ZF))))branch(c,v);}else if(r(c,CX)==0)branch(c,v);return 0;}
+ if(op==0xe8){v=f16(c);push(c,r(c,IP));branch(c,v);return 0;}if(op==0xe9){v=f16(c);branch(c,v);return 0;}if(op==0xeb){v=sx8(f8(c));branch(c,v);return 0;}
+ if(op==0xea||op==0x9a){a=f16(c);b=f16(c);if(op==0x9a){push(c,r(c,CS));push(c,r(c,IP));}w(c,CS,b);w(c,IP,a);return 0;}
+ if(op==0xf4)return 1;if(op==0xf5){setf(c,CF,!flag(c,CF));return 0;}if(op==0xf8||op==0xf9){setf(c,CF,op==0xf9);return 0;}if(op==0xfa||op==0xfb){setf(c,IF,op==0xfb);return 0;}if(op==0xfc||op==0xfd){setf(c,DF,op==0xfd);return 0;}
+ if(op==0xf6||op==0xf7){modrm=f8(c);group=(modrm>>3)&7;decode_rm(c,modrm);a=read_rm(c,width);if(group==0){if(width==1)b=f16(c);else b=f8(c);alu(c,4,a,b,width);return 0;}if(group==2){write_rm(c,width,~a);return 0;}if(group==3){write_rm(c,width,alu(c,5,0,a,width));return 0;}return -1;}
+ if(op==0xfe||op==0xff){modrm=f8(c);group=(modrm>>3)&7;decode_rm(c,modrm);a=read_rm(c,width);if(group<=1){bool cf=flag(c,CF);v=0;if(group==1)v=5;write_rm(c,width,alu(c,v,a,1,width));setf(c,CF,cf);return 0;}if(op==0xff){if(group==2){push(c,r(c,IP));w(c,IP,a);return 0;}if(group==4){w(c,IP,a);return 0;}if(group==6){push(c,a);return 0;}if((group==3||group==5)&&r(c,EA_REG)==65535){b=m16(c,r(c,EA_SEG),r(c,EA)+2);if(group==3){push(c,r(c,CS));push(c,r(c,IP));}w(c,CS,b);w(c,IP,a);return 0;}}return -1;}
+ return -1; }
+
+string hex4(int value) { string s="";string digits="0123456789ABCDEF";for(int i=12;i>=0;i-=4)s=s+chr(ord(digits,(value>>i)&15));return s; }
+string regs(int c) { return "AX="+hex4(r(c,AX))+" BX="+hex4(r(c,BX))+" CX="+hex4(r(c,CX))+" DX="+hex4(r(c,DX))+"\nSP="+hex4(r(c,SP))+" BP="+hex4(r(c,BP))+" SI="+hex4(r(c,SI))+" DI="+hex4(r(c,DI))+"\nCS:IP="+hex4(r(c,CS))+":"+hex4(r(c,IP))+" DS="+hex4(r(c,DS))+" ES="+hex4(r(c,ES))+" SS="+hex4(r(c,SS))+"\nFLAGS="+hex4(r(c,FL)); }
+int boot(int c) { if(asset_size("disk")<512)return -1;if(asset_byte("disk",510)!=0x55||asset_byte("disk",511)!=0xaa)return -1;asset_copy("disk",0,c,0x7c00,512);w(c,IP,0x7c00);w(c,SP,0x7c00);w(c,FL,2);return 0; }
+int main() { int c=buf_new(0x100028);int title=ui_create("h2","WebC x86 / real mode","");int screen=ui_create("pre","","mono x86-screen");int status=ui_create("pre","Booting...","mono");
+ if(boot(c)!=0){ui_text(status,"Invalid disk: boot sector must end in 55 AA.");return 2;}
+ string text="";int result=0;int count=0;int last=0;
+ while(count<1000000){result=step(c);count++;if(result>=256){int ch=result-256;if(ch!=13&&ch!=0)text=text+chr(ch);if(len(text)>16384){text="[console truncated]\n";}result=0;}if(result==2){text="";result=0;}if(result!=0)break;
+ if(count-last>=128){ui_text(screen,text);ui_text(status,regs(c)+"\nInstructions: "+str(count));last=count;}
+ }
+ ui_text(screen,text);string state="Instruction limit";int code=3;if(result==1){state="CPU halted";code=0;}if(result==-1){state="Unsupported opcode "+hex4(r(c,LAST_OP))+" at IP="+hex4(r(c,LAST_IP));code=4;}if(result==-2){state="Unsupported BIOS interrupt at IP="+hex4(r(c,LAST_IP));code=5;}
+ ui_text(status,regs(c)+"\nInstructions: "+str(count)+"\n"+state);print(text);print(regs(c));print(state);return code; }

@@ -1,0 +1,43 @@
+// Compiled before the page loads. All app behavior is WCB bytecode.
+int worker(int number) {
+    int title = ui_create("h3", "Worker " + str(number), "");
+    int status = ui_create("p", "Starting", "mono");
+    int checksum = 0;
+    for (int round = 0; round < 6; round++) {
+        for (int i = 0; i < 12000; i++) {
+            checksum += i % 17;
+        }
+        ui_text(status, "Round " + str(round + 1) + "/6 · checksum " + str(checksum));
+        sleep(100);
+    }
+    send(parent(), "Worker " + str(number) + " finished: " + str(checksum));
+    return checksum;
+}
+int main() {
+    int title = ui_create("h2", "WebC process environment", "");
+    int desc = ui_create("p", "This interface is running compiled WCB, not JavaScript application source.", "muted");
+    int status = ui_create("p", "Ready · PID " + str(pid()), "mono");
+    int button = ui_create("button", "Spawn another worker", "accent");
+    ui_on_click(button, "spawn");
+    int ping = ui_create("button", "Ping main process", "");
+    ui_on_click(ping, "ping");
+    int total = 2;
+    int a = spawn("worker", 1);
+    int b = spawn("worker", 2);
+    print("WebC main started; child PIDs " + str(a) + ", " + str(b));
+    int folded = 6 * 7 + 2 - 2;
+    print("AOT constant: " + str(folded));
+    while (true) {
+        string message = recv();
+        if (message == "spawn") {
+            total++;
+            int child = spawn("worker", total);
+            ui_text(status, "Spawned PID " + str(child));
+        } else if (message == "ping") {
+            ui_text(status, "Pong · active processes " + str(process_count()));
+        } else {
+            ui_text(status, message);
+            print(message);
+        }
+    }
+}
