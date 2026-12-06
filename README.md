@@ -1,3 +1,13 @@
+> [!IMPORTANT]
+> **ℹ️ Maintainers and contributors wanted**
+>
+> WebC is looking for developers interested in contributing to
+> its compiler, runtime, standard library (wcslib), package
+> manager (Kipu), graphics engine (Shufa), and documentation.
+>
+> Interested in becoming a contributor or maintainer?
+> Open an issue or submit a pull request!
+
 # WebC 1.10 — Standard library, asynchronous programming and Kipu ecosystem
 
 See [WEBC-1.1.md](WEBC-1.1.md) for the new language, library, browser bridge and package manager; [CHANGELOG-1.1.md](CHANGELOG-1.1.md) summarizes the release. Existing 0.4 Shufa and WASM features remain available.
