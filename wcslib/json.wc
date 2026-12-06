@@ -1,0 +1,3 @@
+string json_string(string value) { return json_quote(value); }
+string json_field(string object,string key) { return json_get(object,key); }
+string json_put(string object,string key,string encoded_value) { return json_set(object,key,encoded_value); }

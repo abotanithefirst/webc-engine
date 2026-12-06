@@ -1,3 +1,17 @@
+# WebC 0.5.0 — Standard library, asynchronous programming and Kipu ecosystem
+
+See [WEBC-0.5.md](WEBC-0.5.md) for the new language, library, browser bridge and package manager; [CHANGELOG-0.5.md](CHANGELOG-0.5.md) summarizes the release. Existing 0.4 Shufa and WASM features remain available.
+
+```sh
+npm run build
+npm test
+npm start
+```
+
+Open `/web/ecosystem.html` for the combined demo. Install both CLI commands with `npm install -g .` or call `node src/kipu.js` and `node src/webcc.js` directly.
+
+---
+
 # WebC 0.4 — WASM acceleration and Shufa
 
 New release: see [CHANGELOG-0.4.md](CHANGELOG-0.4.md), [SHUFA.md](SHUFA.md) and [BENCHMARK.md](BENCHMARK.md). Numeric acceleration is automatic where eligible; the Shufa canvas engine is opt-in. All legacy examples remain available. To try graphics, `npm start` then open `http://127.0.0.1:8080/web/shufa.html`. The documentation below describes the original API and architecture, with the 0.4 changes superseding older version descriptions.

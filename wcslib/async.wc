@@ -1,0 +1,3 @@
+async void delay(int ms) { await sleep(ms); }
+async string receive() { return await recv(); }
+async int join(int task) { return await task_join(task); }

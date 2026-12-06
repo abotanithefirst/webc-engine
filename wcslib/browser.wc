@@ -1,0 +1,9 @@
+async string http_get(string url) { return await fetch_text(url); }
+async string http_post(string url,string json) { return await fetch_request("POST",url,json); }
+async string call_js(string name,string arg) { return await js_call(name,arg); }
+async int call_js_int(string name,string arg) { return await js_call_int(name,arg); }
+async bool call_js_bool(string name,string arg) { return await js_call_bool(name,arg); }
+async void call_js_void(string name,string arg) { await js_call_void(name,arg); }
+int query(string selector) { return dom_query(selector); }
+void text(int handle,string value) { ui_text(handle,value); }
+void on(int handle,string event,string message) { dom_event(handle,event,message); }

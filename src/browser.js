@@ -15,6 +15,9 @@ export function createBrowserEnvironment({root,log=(p,s)=>console.log(`[WebC ${p
  const js=(source,expression=false)=>{if(!allowJS)throw Error('Inline JavaScript is disabled for this page');return new Function('"use strict";\n'+(expression?'return (\n'+source+'\n);':source))();};
  const sync=v=>{if(v&&typeof v.then==='function')throw Error('Inline JavaScript must be synchronous; use js_call for async imports');return v;};
  const str=v=>String(v??'');
+ const imported=async(p,name,arg)=>{if(!Object.hasOwn(jsImports,name)||typeof jsImports[name]!=='function')throw Error('Unknown JavaScript import: '+name);return await jsImports[name](arg,{pid:p.pid,signal:p.abort?.signal});};
+ const readText=async(response)=>{if(!response.ok)throw Error('HTTP '+response.status);const reader=response.body?.getReader();if(!reader){const text=await response.text();if(new TextEncoder().encode(text).length>1048576)throw Error('Fetch text limit');return text;}const decoder=new TextDecoder();let text='',bytes=0;try{while(true){const {value,done}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>1048576)throw Error('Fetch text limit');text+=decoder.decode(value,{stream:true});}return text+decoder.decode();}finally{await reader.cancel().catch(()=>{});}};
+ const request=async(p,method,url,body)=>{if(!fetcher)throw Error('Fetch unavailable');if(!['GET','POST','PUT','PATCH','DELETE','HEAD'].includes(method))throw Error('Unsupported HTTP method');const target=new URL(url,doc.baseURI);if(!['http:','https:'].includes(target.protocol))throw Error('Only HTTP(S) requests are supported');const options={method,credentials:'same-origin',signal:p.abort?.signal};if(method!=='GET'&&method!=='HEAD'){options.body=body;options.headers={'Content-Type':'application/json'};}return readText(await fetcher(target,options));};
  const shufa=createShufaHost((p,id)=>element(p,id).el);
  const env=new WebCEnvironment({quantum,wasm,host:{...shufa.api,print:(p,s)=>log(p,s),onProcess:p=>{if(!env.isAlive(p)){shufa.cleanup(p);cleanup(p);}update();},onTick:()=>update(),
  ui_create(p,tag,text,style){const node=doc.createElement(tag);if(['input','textarea'].includes(tag.toLowerCase()))node.value=text;else node.textContent=text;if(style)node.className=style;root.append(node);return own(p,node);},
@@ -26,8 +29,13 @@ export function createBrowserEnvironment({root,log=(p,s)=>console.log(`[WebC ${p
  dom_attr(p,id,name,value){el(p,id).setAttribute(name,value);},dom_get_attr(p,id,name){return el(p,id).getAttribute(name)??'';},dom_style(p,id,name,value){el(p,id).style.setProperty(name,value);},dom_event:on,dom_release:release,dom_text(p,id){return el(p,id).textContent??'';},
  page_title(p,title){doc.title=title;},page_url(){return doc.location?.href??'';},
  js_exec(p,source){sync(js(source));},js_int(p,source){return Number(sync(js(source,true)))|0;},js_string(p,source){return str(sync(js(source,true)));},js_bool(p,source){return Boolean(sync(js(source,true)));},
- async js_call(p,name,arg){if(!Object.hasOwn(jsImports,name)||typeof jsImports[name]!=='function')throw Error('Unknown JavaScript import: '+name);return str(await jsImports[name](arg,{pid:p.pid}));},
- async fetch_text(p,url){if(!fetcher)throw Error('Fetch unavailable');const response=await fetcher(new URL(url,doc.baseURI),{credentials:'same-origin'});if(!response.ok)throw Error('HTTP '+response.status);const reader=response.body?.getReader();if(!reader){const text=await response.text();if(text.length>1048576)throw Error('Fetch text limit');return text;}const decoder=new TextDecoder();let text='',bytes=0;try{while(true){const {value,done}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>1048576)throw Error('Fetch text limit');text+=decoder.decode(value,{stream:true});}return text+decoder.decode();}finally{await reader.cancel().catch(()=>{});}},
+ async js_call(p,name,arg){return str(await imported(p,name,arg));},
+ async js_call_int(p,name,arg){return await imported(p,name,arg);},
+ async js_call_bool(p,name,arg){return await imported(p,name,arg);},
+ async js_call_void(p,name,arg){await imported(p,name,arg);},
+ fetch_text(p,url){return request(p,'GET',url,'');},fetch_request(p,method,url,body){return request(p,method,url,body);},
+ dom_class(p,id,name,enabled){el(p,id).classList.toggle(name,enabled);},dom_has_class(p,id,name){return el(p,id).classList.contains(name);},
+ dom_checked(p,id){return Boolean(el(p,id).checked);},dom_set_checked(p,id,checked){el(p,id).checked=checked;},
  storageGet(k){try{return localStorage.getItem(storagePrefix+k)??'';}catch{return '';}},storageSet(k,v){try{localStorage.setItem(storagePrefix+k,v);return true;}catch{return false;}}
  }});return env;
 }

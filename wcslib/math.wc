@@ -1,0 +1,6 @@
+int abs(int n) { return n < 0 ? -n : n; }
+int min(int a, int b) { return a < b ? a : b; }
+int max(int a, int b) { return a > b ? a : b; }
+int clamp(int n, int lo, int hi) { wc_assert(lo <= hi, "invalid clamp range"); return min(max(n,lo),hi); }
+int gcd(int a, int b) { a=abs(a); b=abs(b); while(b!=0){int t=a%b;a=b;b=t;}return a; }
+int powi(int n, int e) { wc_assert(e>=0,"negative exponent"); int r=1; while(e>0){if(e&1)r*=n; n*=n;e>>=1;}return r; }

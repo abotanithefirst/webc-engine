@@ -1,0 +1,25 @@
+#include <wcslib/math.h>
+import "wcslib/string";
+import "wcslib/async";
+import "wcslib/browser";
+import "wcslib/json";
+
+async int worker(int n) {
+    await delay(20);
+    return gcd(n, 42);
+}
+
+// JavaScript can invoke any named function in a loaded WCB module.
+string greet(string name) { return "Hello, " + trim(name) + "!"; }
+
+async int main(void) {
+    int target = query("#output");
+    int a = spawn("worker", 28);
+    int b = spawn("worker", 21);
+    int total = await join(a) + await join(b);
+    int doubled = await call_js_int("double", str(total));
+    string data = await http_get("/web/ecosystem.json");
+    string status = json_field(data, "status");
+    text(target, "Async workers: " + str(total) + "; JS: " + str(doubled) + "; HTTP: " + status);
+    return doubled;
+}

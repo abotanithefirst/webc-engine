@@ -88,3 +88,8 @@ The instruction and type encodings are unchanged. IDs 62 onward require version 
 | 74 | `void buf_put32(int, int, int)` |
 | 75 | `void buf_fill(int, int, int, int)` |
 | 76 | `void buf_copy(int, int, int, int, int)` |
+
+
+## WCB v5 (WebC 0.5)
+
+Version 5 retains the v4 header, function table and instruction encodings. Host IDs 77–97 are appended in order as declared in `src/format.js`; older host IDs remain unchanged. The loader rejects v5 hosts in earlier versions. The compiler emits the minimum host-compatible WCB version. `async` and `await` are source-level checks; calls reuse existing suspension-aware frames, and `task_join` is a v5 scheduler host. The numeric accelerator remains restricted to closed host-free call graphs.

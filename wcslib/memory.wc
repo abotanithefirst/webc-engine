@@ -1,0 +1,4 @@
+int malloc(int bytes) { return buf_new(bytes); }
+void free(int handle) { buf_free(handle); }
+void memset(int handle,int offset,int value,int count) { buf_fill(handle,offset,count,value); }
+void memcpy(int dst,int dst_offset,int src,int src_offset,int count) { buf_copy(src,src_offset,dst,dst_offset,count); }

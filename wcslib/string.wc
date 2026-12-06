@@ -1,0 +1,10 @@
+string substr(string s, int start, int count) { return string_slice(s,start,count); }
+int index_of(string s, string needle) { return string_find(s,needle,0); }
+bool starts_with(string s, string prefix) { return string_find(s,prefix,0)==0; }
+bool ends_with(string s, string suffix) { return len(s)>=len(suffix) && substr(s,len(s)-len(suffix),len(suffix))==suffix; }
+string trim(string s) { return string_trim(s); }
+string upper(string s) { return string_upper(s); }
+string lower(string s) { return string_lower(s); }
+int atoi(string s) { return parse_int(s); }
+string itoa(int n) { return str(n); }
+string replace_all(string s,string needle,string replacement) { if(needle=="")return s; string result="";int pos=0;int i=string_find(s,needle,pos);while(i>=0){result=result+substr(s,pos,i-pos)+replacement;pos=i+len(needle);i=string_find(s,needle,pos);}return result+substr(s,pos,len(s)-pos); }

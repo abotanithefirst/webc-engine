@@ -1,0 +1,7 @@
+import "wcslib/math";
+import "wcslib/string";
+import "wcslib/memory";
+import "wcslib/stdio";
+import "wcslib/async";
+import "wcslib/browser";
+import "wcslib/json";

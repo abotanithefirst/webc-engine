@@ -1,0 +1,3 @@
+void puts(string s) { print(s); }
+void putchar(int c) { print(chr(c)); }
+void assert(bool condition,string message) { wc_assert(condition,message); }
