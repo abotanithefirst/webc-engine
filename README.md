@@ -1,6 +1,6 @@
-# WebC 0.5.0 — Standard library, asynchronous programming and Kipu ecosystem
+# WebC 1.10 — Standard library, asynchronous programming and Kipu ecosystem
 
-See [WEBC-0.5.md](WEBC-0.5.md) for the new language, library, browser bridge and package manager; [CHANGELOG-0.5.md](CHANGELOG-0.5.md) summarizes the release. Existing 0.4 Shufa and WASM features remain available.
+See [WEBC-1.1.md](WEBC-1.1.md) for the new language, library, browser bridge and package manager; [CHANGELOG-1.1.md](CHANGELOG-1.1.md) summarizes the release. Existing 0.4 Shufa and WASM features remain available.
 
 ```sh
 npm run build
